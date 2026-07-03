@@ -6,7 +6,7 @@ export class IssueItem extends vscode.TreeItem {
     public readonly targetUri: vscode.Uri,
     public readonly collapsibleState: vscode.TreeItemCollapsibleState,
     public readonly priority: number,
-    status?: string
+    public readonly status?: string
   ) {
     super(label, collapsibleState);
 

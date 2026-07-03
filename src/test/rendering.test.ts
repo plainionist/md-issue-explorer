@@ -41,6 +41,51 @@ suite('Issue Explorer - Tree Rendering', () => {
     assert.strictEqual(items[0].label, 'New Issue');
   });
 
+  test('Given an existing issue, when status is modified and tree is refreshed, then updated status appears', async () => {
+    const filePath = path.join(issuesPath, 'existing.md');
+    fs.writeFileSync(filePath, `---\ntitle: Task\npriority: 1\nstatus: open\n---`);
+
+    const provider = new IssuesProvider(new IssuesStore(workspaceRoot));
+
+    let items = await provider.getChildren();
+    assert.strictEqual(items.length, 1);
+    assert.strictEqual(items[0].label, 'Task');
+
+    fs.writeFileSync(filePath, `---\ntitle: Task\npriority: 1\nstatus: blocked\n---`);
+
+    provider.refresh();
+    items = await provider.getChildren();
+
+    assert.strictEqual(items.length, 1);
+    assert.strictEqual(items[0].status, 'blocked');
+  });
+
+  test('Given a file in a subfolder, when its status is modified and tree is refreshed, then updated status appears', async () => {
+    const subfolder = path.join(issuesPath, 'Sprint 1');
+    fs.mkdirSync(subfolder, { recursive: true });
+    const filePath = path.join(subfolder, 'nested.md');
+    fs.writeFileSync(filePath, `---\ntitle: Nested Task\npriority: 2\nstatus: open\n---`);
+
+    const provider = new IssuesProvider(new IssuesStore(workspaceRoot));
+
+    let items = await provider.getChildren();
+    assert.strictEqual(items.length, 1);
+    assert.strictEqual(items[0].label, 'Sprint 1');
+
+    const children = await provider.getChildren(items[0]);
+    assert.strictEqual(children.length, 1);
+    assert.strictEqual(children[0].label, 'Nested Task');
+    assert.strictEqual(children[0].status, 'open');
+
+    fs.writeFileSync(filePath, `---\ntitle: Nested Task\npriority: 2\nstatus: blocked\n---`);
+
+    provider.refresh();
+    items = await provider.getChildren();
+    const updatedChildren = await provider.getChildren(items[0]);
+
+    assert.strictEqual(updatedChildren[0].status, 'blocked');
+  });
+
   test('Two MD files are sorted by priority', async () => {
     fs.writeFileSync(path.join(issuesPath, 'a.md'), `---\ntitle: A\npriority: 5\n---`);
     fs.writeFileSync(path.join(issuesPath, 'b.md'), `---\ntitle: B\npriority: 1\n---`);
