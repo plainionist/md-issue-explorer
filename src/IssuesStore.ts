@@ -19,6 +19,22 @@ export class IssuesStore {
     return fs.realpathSync.native(fullPath);
   }
 
+  private resolvePathCaseInsensitive(rootPath: string, relativePath: string) {
+    let currentPath = rootPath;
+
+    for (const segment of relativePath.split(path.sep)) {
+      const match = fs.readdirSync(currentPath, { withFileTypes: true }).find((entry) => entry.name.toLowerCase() === segment.toLowerCase());
+
+      if (!match) {
+        return undefined;
+      }
+
+      currentPath = path.join(currentPath, match.name);
+    }
+
+    return currentPath;
+  }
+
   private resolveLocation(workspaceRoot: string) {
     // Support opening VS Code directly on an issues folder.
     if (path.basename(workspaceRoot).toLowerCase() === "issues") {
@@ -28,9 +44,9 @@ export class IssuesStore {
     const candidatePaths = [path.join("docs", "issues"), path.join("doc", "issues"), "issues"];
 
     for (const candidatePath of candidatePaths) {
-      const fullPath = path.join(workspaceRoot, candidatePath);
+      const fullPath = this.resolvePathCaseInsensitive(workspaceRoot, candidatePath);
 
-      if (fs.existsSync(fullPath)) {
+      if (fullPath) {
         return this.canonicalizeExistingPath(fullPath);
       }
     }

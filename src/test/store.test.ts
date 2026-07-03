@@ -128,6 +128,15 @@ suite("Store", () => {
     assert.strictEqual(docsStore.location, fs.realpathSync.native(docsIssues));
   });
 
+  test("Finds issues folder with case-insensitive search", () => {
+    const docsIssues = path.join(tmpRoot, "Docs", "ISSUES");
+    fs.mkdirSync(docsIssues, { recursive: true });
+
+    const docsStore = new IssuesStore(tmpRoot);
+
+    assert.strictEqual(docsStore.location, fs.realpathSync.native(docsIssues));
+  });
+
   test("Uses workspace root when workspace itself is an issues folder", () => {
     const issuesRoot = path.join(tmpRoot, "docs", "issues");
     fs.mkdirSync(issuesRoot, { recursive: true });

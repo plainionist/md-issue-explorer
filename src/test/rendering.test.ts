@@ -81,6 +81,24 @@ suite('Issue Explorer - Tree Rendering', () => {
     assert.strictEqual(items[0].label, 'Real');
   });
 
+  test('Finds mixed-case issues folder when rendering tree', async () => {
+    fs.rmSync(issuesPath, { recursive: true, force: true });
+    const mixedCaseIssuesPath = path.join(workspaceRoot, 'Issues');
+    fs.mkdirSync(mixedCaseIssuesPath, { recursive: true });
+    fs.writeFileSync(path.join(mixedCaseIssuesPath, 'real.md'), `---\ntitle: Real\npriority: 1\n---`);
+
+    try {
+      const provider = new IssuesProvider(new IssuesStore(workspaceRoot));
+      const items = await provider.getChildren();
+
+      assert.strictEqual(items.length, 1);
+      assert.strictEqual(items[0].label, 'Real');
+    } finally {
+      fs.rmSync(mixedCaseIssuesPath, { recursive: true, force: true });
+      fs.mkdirSync(issuesPath, { recursive: true });
+    }
+  });
+
   test('Status green uses green circle icon', async () => {
     fs.writeFileSync(path.join(issuesPath, 'green.md'), `---\ntitle: Green\npriority: 1\nstatus: green\n---`);
 
