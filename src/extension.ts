@@ -1,9 +1,12 @@
 import * as vscode from "vscode";
 import { IssuesProvider } from "./IssuesProvider";
 import * as path from "path";
+import * as fs from "node:fs";
 import { execFile } from "node:child_process";
 import { IssueItem } from "./IssueItem";
 import { IssuesStore } from "./IssuesStore";
+
+const ISSUE_POLL_INTERVAL_MS = 2000;
 
 function runGit(rootPath: string, args: string[]) {
   return new Promise<string>((resolve, reject) => {
@@ -57,6 +60,68 @@ function registerFileWatcher(store: IssuesStore, issuesProvider: IssuesProvider,
   watcher.onDidDelete(() => issuesProvider.refresh());
 
   context.subscriptions.push(watcher);
+}
+
+export function buildIssueFingerprint(issuesLocation: string) {
+  if (!fs.existsSync(issuesLocation)) {
+    return "__missing__";
+  }
+
+  const entries: string[] = [];
+  const stack = [issuesLocation];
+
+  while (stack.length > 0) {
+    const currentFolder = stack.pop();
+
+    if (!currentFolder) {
+      continue;
+    }
+
+    let children: fs.Dirent[];
+    try {
+      children = fs.readdirSync(currentFolder, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+    } catch {
+      continue;
+    }
+
+    for (const child of children) {
+      const fullPath = path.join(currentFolder, child.name);
+
+      if (child.isDirectory()) {
+        stack.push(fullPath);
+        continue;
+      }
+
+      if (!child.isFile() || !child.name.endsWith(".md") || child.name === ".template") {
+        continue;
+      }
+
+      try {
+        const stat = fs.statSync(fullPath);
+        const relativePath = path.relative(issuesLocation, fullPath).split(path.sep).join("/");
+        entries.push(`${relativePath}:${stat.size}:${stat.mtimeMs}`);
+      } catch {
+        // Ignore transient file system races and evaluate on next interval.
+      }
+    }
+  }
+
+  return entries.join("|");
+}
+
+function registerPollingWatcher(store: IssuesStore, issuesProvider: IssuesProvider, context: vscode.ExtensionContext) {
+  let lastFingerprint = buildIssueFingerprint(store.location);
+
+  const timer = setInterval(() => {
+    const currentFingerprint = buildIssueFingerprint(store.location);
+
+    if (currentFingerprint !== lastFingerprint) {
+      lastFingerprint = currentFingerprint;
+      issuesProvider.refresh();
+    }
+  }, ISSUE_POLL_INTERVAL_MS);
+
+  context.subscriptions.push(new vscode.Disposable(() => clearInterval(timer)));
 }
 
 export function toGitPathspec(rootPath: string, issuesLocation: string) {
@@ -123,6 +188,7 @@ export function activate(context: vscode.ExtensionContext) {
   );
 
   registerFileWatcher(store, issuesProvider, context);
+  registerPollingWatcher(store, issuesProvider, context);
 }
 
 export function deactivate() {}

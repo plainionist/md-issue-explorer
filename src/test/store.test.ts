@@ -4,7 +4,7 @@ import * as path from "path";
 import * as os from "os";
 import { execFileSync } from "node:child_process";
 import { IssuesStore } from "../IssuesStore";
-import { hasIssueChanges, toGitPathspec } from "../extension";
+import { buildIssueFingerprint, hasIssueChanges, toGitPathspec } from "../extension";
 
 suite("Store", () => {
   let tmpRoot: string;
@@ -150,6 +150,44 @@ suite("Store", () => {
     const issuesRoot = path.join(tmpRoot, "docs", "issues");
 
     assert.strictEqual(toGitPathspec(issuesRoot, issuesRoot), ".");
+  });
+
+  test("Issue fingerprint changes when root markdown file changes", () => {
+    const issuePath = path.join(store.location, "root.md");
+    fs.writeFileSync(issuePath, "---\ntitle: Root\npriority: 1\n---\n");
+    const before = buildIssueFingerprint(store.location);
+
+    fs.writeFileSync(issuePath, "---\ntitle: Root\npriority: 2\n---\n");
+    const after = buildIssueFingerprint(store.location);
+
+    assert.notStrictEqual(after, before);
+  });
+
+  test("Issue fingerprint changes when nested markdown file changes", () => {
+    const nestedFolder = path.join(store.location, "Sprint 3");
+    fs.mkdirSync(nestedFolder, { recursive: true });
+    const issuePath = path.join(nestedFolder, "nested.md");
+    fs.writeFileSync(issuePath, "---\ntitle: Nested\npriority: 1\n---\n");
+    const before = buildIssueFingerprint(store.location);
+
+    fs.writeFileSync(issuePath, "---\ntitle: Nested\npriority: 10\n---\n");
+    const after = buildIssueFingerprint(store.location);
+
+    assert.notStrictEqual(after, before);
+  });
+
+  test("Issue fingerprint ignores non-markdown files and template file", () => {
+    fs.writeFileSync(path.join(store.location, "note.txt"), "ignored");
+    fs.writeFileSync(path.join(store.location, ".template"), "---\ntitle: template\npriority: 1\n---\n");
+
+    const before = buildIssueFingerprint(store.location);
+
+    fs.writeFileSync(path.join(store.location, "note.txt"), "changed");
+    fs.writeFileSync(path.join(store.location, ".template"), "---\ntitle: template changed\npriority: 2\n---\n");
+
+    const after = buildIssueFingerprint(store.location);
+
+    assert.strictEqual(after, before);
   });
 });
 
