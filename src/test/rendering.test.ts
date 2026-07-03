@@ -26,6 +26,21 @@ suite('Issue Explorer - Tree Rendering', () => {
     assert.strictEqual(items[0].label, 'My Frontmatter Title');
   });
 
+  test('Given a new issue file, when tree is refreshed, then it is listed', async () => {
+    const provider = new IssuesProvider(new IssuesStore(workspaceRoot));
+
+    let items = await provider.getChildren();
+    assert.strictEqual(items.length, 0);
+
+    fs.writeFileSync(path.join(issuesPath, 'new.md'), `---\ntitle: New Issue\npriority: 1\n---`);
+
+    provider.refresh();
+    items = await provider.getChildren();
+
+    assert.strictEqual(items.length, 1);
+    assert.strictEqual(items[0].label, 'New Issue');
+  });
+
   test('Two MD files are sorted by priority', async () => {
     fs.writeFileSync(path.join(issuesPath, 'a.md'), `---\ntitle: A\npriority: 5\n---`);
     fs.writeFileSync(path.join(issuesPath, 'b.md'), `---\ntitle: B\npriority: 1\n---`);

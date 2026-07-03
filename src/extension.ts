@@ -27,13 +27,15 @@ export async function hasIssueChanges(rootPath: string, issuesPathspec: string) 
 async function createNewIssue(store: IssuesStore, folder?: string | undefined) {
   const name = await vscode.window.showInputBox({ prompt: "Enter issue name" });
   if (!name) {
-    return;
+    return false;
   }
 
   const filePath = store.create(folder, name);
 
   const doc = await vscode.workspace.openTextDocument(filePath);
   await vscode.window.showTextDocument(doc);
+
+  return true;
 }
 
 async function deleteIssue(store: IssuesStore, item: IssueItem) {
@@ -48,7 +50,7 @@ async function deleteIssue(store: IssuesStore, item: IssueItem) {
 }
 
 function registerFileWatcher(store: IssuesStore, issuesProvider: IssuesProvider, context: vscode.ExtensionContext) {
-  const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(store.location, "**"));
+  const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(store.location, "**/*"));
 
   watcher.onDidChange(() => issuesProvider.refresh());
   watcher.onDidCreate(() => issuesProvider.refresh());
@@ -98,11 +100,19 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand("issueExplorer.refresh", () => issuesProvider.refresh()),
 
     vscode.commands.registerCommand("issueExplorer.newIssueInFolder", async (target: IssueItem) => {
-      await createNewIssue(store, target.targetUri.fsPath);
+      const created = await createNewIssue(store, target.targetUri.fsPath);
+
+      if (created) {
+        issuesProvider.refresh();
+      }
     }),
 
     vscode.commands.registerCommand("issueExplorer.newIssue", async () => {
-      await createNewIssue(store);
+      const created = await createNewIssue(store);
+
+      if (created) {
+        issuesProvider.refresh();
+      }
     }),
 
     vscode.commands.registerCommand("issueExplorer.deleteIssue", (target: IssueItem) => deleteIssue(store, target)),
