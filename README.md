@@ -17,7 +17,23 @@ Sub folders are supported.
 
 ## Template
 
-You can setup a template for new issues by creating a ".template" file in the root of the "issues" folder.
+The extension creates a `.template` in the issues folder if one is missing. By default, new issues have
+priority `10`, status `planning`, and sections for Goal, Acceptance Criteria, and Constraints.
+Edit `.template` to customize new issues. If you delete it, the default is recreated when you create an issue.
+
+## Commit message
+
+The extension creates a `.config.json` next to `.template` with `backlog` as the default commit message.
+To change it, edit the file:
+
+```json
+{
+  "commit-message": "issue updated"
+}
+```
+
+The **Commit** action reads this file each time. If the file is deleted, it is recreated with the default.
+Omitting `commit-message` also uses `backlog`. Invalid JSON or an invalid message stops the commit before staging.
 
 ## No status in tree view?
 

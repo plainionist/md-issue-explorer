@@ -4,7 +4,7 @@ import * as path from "path";
 import * as os from "os";
 import { execFileSync } from "node:child_process";
 import { IssuesStore } from "../IssuesStore";
-import { buildIssueFingerprint, hasIssueChanges, toGitPathspec } from "../extension";
+import { buildIssueFingerprint, commitIssues, hasIssueChanges, toGitPathspec } from "../extension";
 
 suite("Store", () => {
   let tmpRoot: string;
@@ -20,27 +20,42 @@ suite("Store", () => {
     fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   });
 
-  test("Create new issue", () => {
+  test("Recreates a missing template and uses it for the new issue", () => {
+    store.initializeDefaults();
+    const templatePath = path.join(store.location, ".template");
+    const template = fs.readFileSync(templatePath, "utf8");
+    fs.unlinkSync(templatePath);
+
     const filePath = store.create(undefined, "New Issue 17");
-    
+
     assert.ok(fs.existsSync(filePath));
     assert.ok(filePath.endsWith(".md"));
-
+    assert.strictEqual(fs.readFileSync(templatePath, "utf8"), template);
+    assert.deepStrictEqual(store.read(filePath), { title: "New Issue 17", priority: 10, status: "planning" });
     const content = fs.readFileSync(filePath, "utf8");
-
-    assert.ok(content.includes("title: New Issue 17"));
-    assert.ok(content.includes("priority: 9999")); // default priority
+    assert.match(content, /## Goal\n\n## Acceptance Criteria\n\n## Constraints/);
   });
 
   test("Use existing template", () => {
     const template = "---\ntitle: \npriority: 42\n---\n\nFrom Template";
     fs.writeFileSync(path.join(store.location, ".template"), template);
+    store.initializeDefaults();
 
     const filePath = store.create(undefined, "Templated");
 
     const content = fs.readFileSync(filePath, "utf8");
     assert.ok(content.includes("priority: 42"));
     assert.ok(content.includes("From Template"));
+  });
+
+  test("Uses the default commit message without overwriting an existing config", () => {
+    const configPath = path.join(store.location, ".config.json");
+    fs.writeFileSync(configPath, "{}");
+
+    store.initializeDefaults();
+
+    assert.strictEqual(store.getCommitMessage(), "backlog");
+    assert.strictEqual(fs.readFileSync(configPath, "utf8"), "{}");
   });
 
   test("Create issue in subfolder", () => {
@@ -78,7 +93,7 @@ suite("Store", () => {
     const header = store.read(filePath);
 
     assert.strictEqual(header.title, "MyReadTest");
-    assert.strictEqual(header.priority, 9999);
+    assert.strictEqual(header.priority, 10);
   });
 
   test("Contains returns true for valid issue", () => {
@@ -191,7 +206,7 @@ suite("Store", () => {
   });
 });
 
-suite("Commit change detection", () => {
+suite("Issue commits", () => {
   let tmpRoot: string;
   let issuesRoot: string;
 
@@ -247,5 +262,42 @@ suite("Commit change detection", () => {
     fs.writeFileSync(path.join(tmpRoot, "outside.md"), "outside");
 
     assert.strictEqual(await hasIssueChanges(tmpRoot, issuesRoot), false);
+  });
+
+  test("Commits only issue folder changes using the current configured message", async () => {
+    const store = new IssuesStore(tmpRoot);
+    store.initializeDefaults();
+    fs.writeFileSync(path.join(issuesRoot, ".config.json"), '{"commit-message":"issue updated"}');
+    fs.writeFileSync(path.join(issuesRoot, "new.md"), "---\ntitle: New\npriority: 1\n---\n");
+    fs.writeFileSync(path.join(tmpRoot, "outside.md"), "outside");
+
+    assert.strictEqual(await commitIssues(tmpRoot, store), true);
+
+    assert.strictEqual(git("log", "-1", "--format=%s"), "issue updated");
+    assert.strictEqual(git("status", "--porcelain"), "?? outside.md");
+  });
+
+  test("Commits with backlog by default and restores a deleted default config without a new commit", async () => {
+    const store = new IssuesStore(tmpRoot);
+    store.initializeDefaults();
+
+    assert.strictEqual(await commitIssues(tmpRoot, store), true);
+    assert.strictEqual(git("log", "-1", "--format=%s"), "backlog");
+
+    const configPath = path.join(issuesRoot, ".config.json");
+    fs.unlinkSync(configPath);
+
+    assert.strictEqual(await commitIssues(tmpRoot, store), false);
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(configPath, "utf8")), { "commit-message": "backlog" });
+  });
+
+  test("Rejects an invalid commit message before staging changes", async () => {
+    const store = new IssuesStore(tmpRoot);
+    fs.writeFileSync(path.join(issuesRoot, ".config.json"), '{"commit-message":" "}');
+    fs.writeFileSync(path.join(issuesRoot, "new.md"), "---\ntitle: New\npriority: 1\n---\n");
+
+    await assert.rejects(commitIssues(tmpRoot, store), /"commit-message".*must be a non-blank string/);
+
+    assert.strictEqual(git("diff", "--cached", "--name-only"), "");
   });
 });

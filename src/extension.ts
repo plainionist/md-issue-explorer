@@ -130,24 +130,18 @@ export function toGitPathspec(rootPath: string, issuesLocation: string) {
   return relativePath || ".";
 }
 
-async function commitIssues(rootPath: string, store: IssuesStore) {
-  try {
-    const gitRoot = await runGit(rootPath, ["rev-parse", "--show-toplevel"]);
-    const issuesTarget = path.resolve(store.location);
+export async function commitIssues(rootPath: string, store: IssuesStore) {
+  const gitRoot = await runGit(rootPath, ["rev-parse", "--show-toplevel"]);
+  const issuesTarget = path.resolve(store.location);
+  const message = store.getCommitMessage();
 
-    if (!(await hasIssueChanges(gitRoot, issuesTarget))) {
-      void vscode.window.showInformationMessage(`No changes under ${store.location} to commit.`);
-      return;
-    }
-
-    await runGit(gitRoot, ["add", "-A", "--", issuesTarget]);
-
-    await runGit(gitRoot, ["commit", "-m", "backlog", "--", issuesTarget]);
-    await vscode.commands.executeCommand("git.refresh");
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    void vscode.window.showErrorMessage(`Issue commit failed: ${message}`);
+  if (!(await hasIssueChanges(gitRoot, issuesTarget))) {
+    return false;
   }
+
+  await runGit(gitRoot, ["add", "-A", "--", issuesTarget]);
+  await runGit(gitRoot, ["commit", "-m", message, "--", issuesTarget]);
+  return true;
 }
 
 export function activate(context: vscode.ExtensionContext) {
@@ -157,6 +151,13 @@ export function activate(context: vscode.ExtensionContext) {
   }
 
   const store = new IssuesStore(rootPath);
+  try {
+    store.initializeDefaults();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    void vscode.window.showErrorMessage(`Issue setup failed: ${message}`);
+  }
+
   const issuesProvider = new IssuesProvider(store);
 
   vscode.window.registerTreeDataProvider("issueExplorer", issuesProvider);
@@ -183,7 +184,16 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand("issueExplorer.deleteIssue", (target: IssueItem) => deleteIssue(store, target)),
 
     vscode.commands.registerCommand("issueExplorer.commitIssues", async () => {
-      await commitIssues(rootPath, store);
+      try {
+        if (await commitIssues(rootPath, store)) {
+          await vscode.commands.executeCommand("git.refresh");
+        } else {
+          void vscode.window.showInformationMessage(`No changes under ${store.location} to commit.`);
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        void vscode.window.showErrorMessage(`Issue commit failed: ${message}`);
+      }
     })
   );
 
