@@ -1,6 +1,11 @@
 
 Pragmatic Issue Tracker based on Markdown, VsCode and your version control system.
 
+## Development
+
+Use Node.js 22.13 or later in the 22.x series, or Node.js 24 or later.
+Install dependencies with `npm install`, then run `npm test`.
+
 ## Setup
 
 Create a folder "issues" in the root of your workspace.
