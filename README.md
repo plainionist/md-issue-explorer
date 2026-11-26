@@ -5,6 +5,7 @@ Pragmatic Issue Tracker based on Markdown, VsCode and your version control syste
 
 Use Node.js 22.13 or later in the 22.x series, or Node.js 24 or later.
 Install dependencies with `npm install`, then run `npm test`.
+Keep `@types/vscode` pinned to the minimum version in `engines.vscode` so `vsce` can package the extension.
 
 ## Setup
 
