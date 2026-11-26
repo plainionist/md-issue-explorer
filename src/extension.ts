@@ -7,6 +7,7 @@ import { IssueItem } from "./IssueItem";
 import { IssuesStore } from "./IssuesStore";
 
 const ISSUE_POLL_INTERVAL_MS = 2000;
+const SETUP_HINT = "No issues folder found. Create docs/issues at the workspace root, then run Developer: Reload Window from the Command Palette.";
 
 function runGit(rootPath: string, args: string[]) {
   return new Promise<string>((resolve, reject) => {
@@ -151,21 +152,26 @@ export function activate(context: vscode.ExtensionContext) {
   }
 
   const store = new IssuesStore(rootPath);
-  try {
-    store.initializeDefaults();
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    void vscode.window.showErrorMessage(`Issue setup failed: ${message}`);
+  const hasIssuesFolder = fs.statSync(store.location, { throwIfNoEntry: false })?.isDirectory() === true;
+  const issuesProvider = new IssuesProvider(store);
+  const view = vscode.window.createTreeView<IssueItem>("issueExplorer", {
+    treeDataProvider: hasIssuesFolder ? issuesProvider : {
+      getTreeItem: (item) => item,
+      getChildren: () => [],
+    },
+  });
+
+  function registerIssueCommand<Args extends unknown[]>(command: string, handler: (...args: Args) => unknown) {
+    return vscode.commands.registerCommand(command, hasIssuesFolder ? handler : () => {
+      void vscode.window.showInformationMessage(SETUP_HINT);
+    });
   }
 
-  const issuesProvider = new IssuesProvider(store);
-
-  vscode.window.registerTreeDataProvider("issueExplorer", issuesProvider);
-
   context.subscriptions.push(
-    vscode.commands.registerCommand("issueExplorer.refresh", () => issuesProvider.refresh()),
+    view,
+    registerIssueCommand("issueExplorer.refresh", () => issuesProvider.refresh()),
 
-    vscode.commands.registerCommand("issueExplorer.newIssueInFolder", async (target: IssueItem) => {
+    registerIssueCommand("issueExplorer.newIssueInFolder", async (target: IssueItem) => {
       const created = await createNewIssue(store, target.targetUri.fsPath);
 
       if (created) {
@@ -173,7 +179,7 @@ export function activate(context: vscode.ExtensionContext) {
       }
     }),
 
-    vscode.commands.registerCommand("issueExplorer.newIssue", async () => {
+    registerIssueCommand("issueExplorer.newIssue", async () => {
       const created = await createNewIssue(store);
 
       if (created) {
@@ -181,9 +187,9 @@ export function activate(context: vscode.ExtensionContext) {
       }
     }),
 
-    vscode.commands.registerCommand("issueExplorer.deleteIssue", (target: IssueItem) => deleteIssue(store, target)),
+    registerIssueCommand("issueExplorer.deleteIssue", (target: IssueItem) => deleteIssue(store, target)),
 
-    vscode.commands.registerCommand("issueExplorer.commitIssues", async () => {
+    registerIssueCommand("issueExplorer.commitIssues", async () => {
       try {
         if (await commitIssues(rootPath, store)) {
           await vscode.commands.executeCommand("git.refresh");
@@ -196,6 +202,18 @@ export function activate(context: vscode.ExtensionContext) {
       }
     })
   );
+
+  if (!hasIssuesFolder) {
+    view.message = SETUP_HINT;
+    return;
+  }
+
+  try {
+    store.initializeDefaults();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    void vscode.window.showErrorMessage(`Issue setup failed: ${message}`);
+  }
 
   registerFileWatcher(store, issuesProvider, context);
   registerPollingWatcher(store, issuesProvider, context);

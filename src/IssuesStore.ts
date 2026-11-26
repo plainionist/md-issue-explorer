@@ -63,11 +63,14 @@ export class IssuesStore {
     return fs.realpathSync.native(fullPath);
   }
 
-  private resolvePathCaseInsensitive(rootPath: string, relativePath: string) {
+  private resolveDirectoryCaseInsensitive(rootPath: string, relativePath: string) {
     let currentPath = rootPath;
 
     for (const segment of relativePath.split(path.sep)) {
-      const match = fs.readdirSync(currentPath, { withFileTypes: true }).find((entry) => entry.name.toLowerCase() === segment.toLowerCase());
+      const match = fs.readdirSync(currentPath, { withFileTypes: true }).find((entry) =>
+        entry.name.toLowerCase() === segment.toLowerCase() &&
+        fs.statSync(path.join(currentPath, entry.name), { throwIfNoEntry: false })?.isDirectory()
+      );
 
       if (!match) {
         return undefined;
@@ -88,7 +91,7 @@ export class IssuesStore {
     const candidatePaths = [path.join("docs", "issues"), path.join("doc", "issues"), "issues"];
 
     for (const candidatePath of candidatePaths) {
-      const fullPath = this.resolvePathCaseInsensitive(workspaceRoot, candidatePath);
+      const fullPath = this.resolveDirectoryCaseInsensitive(workspaceRoot, candidatePath);
 
       if (fullPath) {
         return this.canonicalizeExistingPath(fullPath);

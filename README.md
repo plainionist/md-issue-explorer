@@ -8,8 +8,8 @@ Install dependencies with `npm install`, then run `npm test`.
 
 ## Setup
 
-Create a folder "issues" in the root of your workspace.
-You can also create the "issues" folder elsewhere (e.g. under "docs" folder).
+If the Issues view shows a setup hint, create `docs/issues` under your workspace root, then run
+**Developer: Reload Window** from the Command Palette to pick it up.
 Supported locations are `issues`, `doc/issues`, and `docs/issues` from your workspace root.
 Opening VS Code directly in an `issues` folder is also supported.
 

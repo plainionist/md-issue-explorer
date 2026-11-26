@@ -134,6 +134,14 @@ suite("Store", () => {
     assert.strictEqual(docsStore.location, docsIssues);
   });
 
+  test("Skips files that match supported issue folder paths", () => {
+    fs.writeFileSync(path.join(tmpRoot, "docs"), "Not a directory");
+    fs.mkdirSync(path.join(tmpRoot, "doc"));
+    fs.writeFileSync(path.join(tmpRoot, "doc", "issues"), "Not a directory");
+
+    assert.strictEqual(new IssuesStore(tmpRoot).location, fs.realpathSync.native(store.location));
+  });
+
   test("Preserves actual casing for docs/Issues", () => {
     const docsIssues = path.join(tmpRoot, "docs", "Issues");
     fs.mkdirSync(docsIssues, { recursive: true });
